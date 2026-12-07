@@ -84,6 +84,7 @@ aside.side{flex:1 1 300px;min-width:0;display:flex;flex-direction:column;gap:20p
 .tabs{display:flex;gap:10px;margin-bottom:24px;flex-wrap:wrap}
 .tab{min-height:44px;padding:0 20px;border-radius:999px;border:1.5px solid #B9B3A7;background:#fff;color:#0B0D0C;cursor:pointer;font-size:14px}
 .tab.on{background:#1A2B25;color:#fff;border-color:#1A2B25}
+.tbl{overflow-x:auto;background:#fff;border-radius:6px;margin-bottom:16px}.tbl table{border-collapse:collapse;width:100%;min-width:780px;font-size:14px}.tbl th{position:sticky;top:0;background:#1A2B25;color:#fff;text-align:left;padding:12px 14px;font-weight:500;white-space:nowrap}.tbl td{padding:10px 14px;border-top:1px solid #E5E1D8;vertical-align:top}.tbl tbody tr:not(.det):hover{background:#F6F3EC}.tbl tr.det td{background:#F6F3EC}.tbl .sel{min-height:40px;padding:0 10px;border:1.5px solid #B9B3A7;border-radius:4px;background:#fff;font-size:14px}.tab.sm{min-height:36px;padding:0 14px;font-size:13px}
 .app{background:#fff;border-radius:6px;padding:24px;margin-bottom:16px;display:flex;flex-direction:column;gap:14px}
 .app .top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 16px;align-items:baseline}
 .app dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:14px}.app dt{color:#58562F;font-weight:600}.app dd{margin:0;word-break:break-word}
@@ -588,9 +589,17 @@ footer a{display:block;font-size:15px;text-decoration:none;padding:6px 0}
     });
     box.replaceChildren(h("p", { style: "font-size:18px", text: "Première connexion : qui es-tu ?" }), row, err);
   }
+  function mkTable(heads) {
+    var tr = h("tr"); heads.forEach(function (t) { tr.appendChild(h("th", { text: t })); });
+    var tb = h("tbody");
+    return { wrap: h("div", { class: "tbl" }, h("table", {}, h("thead", {}, tr), tb)), body: tb };
+  }
+  function detailRow(n, content) {
+    var td = h("td", { colspan: String(n) }); td.appendChild(content);
+    return h("tr", { class: "det", hidden: "hidden" }, td);
+  }
   function setsPanel(panel) {
     var ST = [["a_planifier", "À planifier"], ["en_attente", "En attente"], ["enregistre", "Enregistré"], ["montage", "Montage"], ["validation", "Validation"], ["publie", "Publié"]];
-    var stLabel = {}; ST.forEach(function (o) { stLabel[o[0]] = o[1]; });
     var all = [];
     var count = h("p", { style: "margin:0 0 12px;font-size:14px" });
     var search = h("input", { class: "in", type: "search", placeholder: "Chercher un artiste", style: "max-width:260px", oninput: draw });
@@ -598,7 +607,7 @@ footer a{display:block;font-size:15px;text-decoration:none;padding:6px 0}
     filter.appendChild(h("option", { value: "", text: "Tous les statuts" }));
     ST.forEach(function (o) { filter.appendChild(h("option", { value: o[0], text: o[1] })); });
     var tools = h("div", { style: "display:flex;flex-wrap:wrap;gap:12px;margin-bottom:16px" }, search, filter);
-    var list = h("div");
+    var T = mkTable(["N°", "Artiste", "Style", "Publication", "Statut", "Liens", ""]);
     var err = h("p", { class: "err", hidden: "hidden" });
     var nA = h("input", { class: "in", placeholder: "Artiste", style: "flex:2 1 200px" });
     var nD = h("input", { class: "in", placeholder: "Date de publication (ex : 18 Dec 2026)", style: "flex:2 1 200px" });
@@ -614,64 +623,66 @@ footer a{display:block;font-size:15px;text-decoration:none;padding:6px 0}
         nA.value = ""; nD.value = ""; load();
       } }));
     panel.appendChild(h("p", { style: "margin:0 0 16px;font-size:14px", text: "Tableau interne : visible uniquement par l'équipe connectée." }));
-    panel.appendChild(add); panel.appendChild(err); panel.appendChild(count); panel.appendChild(tools); panel.appendChild(list);
+    panel.appendChild(add); panel.appendChild(err); panel.appendChild(count); panel.appendChild(tools); panel.appendChild(T.wrap);
     async function load() {
       var r = await sb.from("sets").select("*").order("num", { ascending: true });
-      if (r.error) { list.replaceChildren(h("p", { class: "err", text: r.error.message })); return; }
+      if (r.error) { T.body.replaceChildren(h("tr", {}, h("td", { colspan: "7", class: "err", text: r.error.message }))); return; }
       all = r.data; draw();
     }
-    function link(label, url) { return url ? h("a", { href: url, target: "_blank", rel: "noopener noreferrer", text: label, style: "margin-right:12px;font-size:14px" }) : null; }
+    function link(label, url) { return url ? h("a", { href: url, target: "_blank", rel: "noopener noreferrer", text: label, style: "margin-right:10px" }) : null; }
     function draw() {
       var q = search.value.trim().toLowerCase();
       var rows = all.filter(function (x) { return (!filter.value || x.status === filter.value) && (!q || (x.artist || "").toLowerCase().indexOf(q) > -1); });
       var pub = all.filter(function (x) { return x.status === "publie"; }).length;
       count.textContent = pub + " sets publiés sur " + all.length + " · " + rows.length + " affichés";
-      list.replaceChildren();
-      if (!rows.length) list.appendChild(h("p", { text: "Aucun set." }));
-      rows.forEach(function (x) { list.appendChild(row(x)); });
+      T.body.replaceChildren();
+      if (!rows.length) T.body.appendChild(h("tr", {}, h("td", { colspan: "7", text: "Aucun set." })));
+      rows.forEach(function (x) { var r2 = row(x); T.body.appendChild(r2[0]); T.body.appendChild(r2[1]); });
     }
     function row(x) {
-      var st = h("select", { class: "in", style: "max-width:170px;min-height:44px" });
+      var st = h("select", { class: "sel" });
       ST.forEach(function (o) { st.appendChild(h("option", { value: o[0], text: o[1] })); });
       st.value = x.status;
       st.onchange = async function () { var r = await sb.from("sets").update({ status: st.value }).eq("id", x.id); if (r.error) { alert(r.error.message); st.value = x.status; } else x.status = st.value; };
-      var links = h("div", { style: "display:flex;flex-wrap:wrap" });
+      var links = h("td", {});
       [link("Dropbox", x.dropbox), link("SoundCloud", x.soundcloud), link("YouTube", x.youtube)].forEach(function (l) { if (l) links.appendChild(l); });
-      var det = h("div", { hidden: "hidden", style: "display:flex;flex-direction:column;gap:8px" });
+      var box = h("div", { style: "display:flex;flex-direction:column;gap:8px;max-width:560px" });
       var f = {};
-      [["style", "Style"], ["rec_date", "Date d'enregistrement"], ["pub_date", "Date de publication"], ["validation", "Validation"], ["dropbox", "Lien Dropbox"], ["soundcloud", "Lien SoundCloud"], ["youtube", "Lien YouTube"], ["caption", "Légende"], ["first_comment", "Premier commentaire"]].forEach(function (k) {
+      [["artist", "Artiste"], ["style", "Style"], ["rec_date", "Date d'enregistrement"], ["pub_date", "Date de publication"], ["validation", "Validation"], ["dropbox", "Lien Dropbox"], ["soundcloud", "Lien SoundCloud"], ["youtube", "Lien YouTube"], ["caption", "Légende"], ["first_comment", "Premier commentaire"]].forEach(function (k) {
         f[k[0]] = h("input", { class: "in", placeholder: k[1], "aria-label": k[1], value: x[k[0]] || "" });
-        det.appendChild(f[k[0]]);
+        box.appendChild(f[k[0]]);
       });
-      det.appendChild(h("button", { class: "btn dk lab", text: "Enregistrer", onclick: async function () {
+      box.appendChild(h("button", { class: "btn dk lab", text: "Enregistrer", onclick: async function () {
         var u = {}; Object.keys(f).forEach(function (k) { u[k] = f[k].value.trim() || null; });
+        if (!u.artist) { alert("Le nom de l'artiste est obligatoire."); return; }
         var r = await sb.from("sets").update(u).eq("id", x.id);
         if (r.error) { alert(r.error.message); return; }
         load();
       } }));
-      var more = h("button", { class: "tab", text: "Modifier", onclick: function () { det.hidden = !det.hidden; } });
-      return h("div", { class: "app" },
-        h("div", { class: "top" }, h("b", { text: (x.num ? x.num + ". " : "") + x.artist }), h("span", { text: x.pub_date || "date à fixer" })),
-        x.style ? h("p", { style: "margin:0;font-size:14px", text: x.style }) : null,
-        h("div", { style: "display:flex;flex-wrap:wrap;gap:12px;align-items:center" }, st, more), links, det);
+      var d = detailRow(7, box);
+      var more = h("button", { class: "tab sm", text: "Modifier", onclick: function () { d.hidden = !d.hidden; } });
+      var main = h("tr", {}, h("td", { text: x.num ? String(x.num) : "" }), h("td", {}, h("b", { text: x.artist })), h("td", { text: x.style || "" }),
+        h("td", { text: x.pub_date || "à fixer" }), h("td", {}, st), links, h("td", {}, more));
+      return [main, d];
     }
     load();
   }
   function appsPanel(panel, banner) {
-    var list = h("div");
+    var T = mkTable(["Date", "Artiste", "Type", "Contact", "Statut", "Vidéo", ""]);
     var filter = h("select", { class: "in", style: "max-width:260px;margin-bottom:20px", onchange: load });
     [["", "Tous les statuts"], ["recu", "Reçu"], ["en_cours", "En cours"], ["traite", "Traité"], ["reponse", "Réponse envoyée"]].forEach(function (o) { filter.appendChild(h("option", { value: o[0], text: o[1] })); });
-    panel.appendChild(filter); panel.appendChild(list);
+    panel.appendChild(filter); panel.appendChild(T.wrap);
     async function load() {
       var q = sb.from("applications").select("*").order("created_at", { ascending: false });
       if (filter.value) q = q.eq("status", filter.value);
       var r = await q;
-      list.replaceChildren();
-      if (r.error) { list.appendChild(h("p", { class: "err", text: r.error.message })); return; }
-      if (!r.data.length) list.appendChild(h("p", { text: "Aucune candidature pour l'instant." }));
-      r.data.forEach(function (a) { list.appendChild(card(a)); });
+      T.body.replaceChildren();
+      if (r.error) { T.body.appendChild(h("tr", {}, h("td", { colspan: "7", class: "err", text: r.error.message }))); return; }
+      if (!r.data.length) T.body.appendChild(h("tr", {}, h("td", { colspan: "7", text: "Aucune candidature pour l'instant." })));
+      r.data.forEach(function (a) { var r2 = rowApp(a); T.body.appendChild(r2[0]); T.body.appendChild(r2[1]); });
     }
-    function card(a) {
+    function rowApp(a) {
+      var msg = h("span", { class: "hint" });
       var dl = h("dl", {});
       function add(k, v) {
         if (!v) return;
@@ -682,29 +693,30 @@ footer a{display:block;font-size:15px;text-decoration:none;padding:6px 0}
       }
       add("Nom", a.full_name); add("Email", a.email); add("Téléphone", a.phone); add("Instagram", a.instagram);
       Object.keys(a.payload || {}).forEach(function (k) { add(LABELS[k] || k, a.payload[k]); });
-      var status = h("select", { class: "in", style: "max-width:240px", onchange: async function () {
+      var status = h("select", { class: "sel", onchange: async function () {
         var r = await sb.from("applications").update({ status: status.value }).eq("id", a.id);
         msg.textContent = r.error ? "Erreur : " + r.error.message : "Statut mis à jour.";
       } });
       ST.forEach(function (s) { var o = h("option", { value: s, text: STL[s] }); if (s === a.status) o.selected = true; status.appendChild(o); });
       var reply = h("textarea", { class: "in", rows: "2", placeholder: "Message visible par le candidat sur la page Suivi", style: "min-height:70px" });
       reply.value = a.reply || "";
-      var msg = h("span", { class: "hint" });
-      return h("article", { class: "app" },
-        h("div", { class: "top" }, h("b", { style: "font-size:20px", text: a.artist }), h("span", { class: "tag", text: (a.kind === "battle" ? "Battle B2B" : "Set") + " · " + a.ref + " · " + fmt(a.created_at) })),
-        dl,
-        h("div", { style: "display:flex;flex-wrap:wrap;gap:10px;align-items:center" },
-          h("button", { class: "btn dk lab", style: "padding:14px 22px", text: "Voir la vidéo", onclick: async function () {
-            var r = await sb.storage.from("videos").createSignedUrl(a.video_path, 3600);
-            if (r.error) { msg.textContent = "Vidéo introuvable : " + r.error.message; return; }
-            window.open(r.data.signedUrl, "_blank", "noopener");
-          } }), status),
-        reply,
+      var box = h("div", { style: "display:flex;flex-direction:column;gap:12px;max-width:640px" }, dl, reply,
         h("div", { style: "display:flex;flex-wrap:wrap;gap:12px;align-items:center" },
           h("button", { class: "tab", text: "Enregistrer le message", onclick: async function () {
             var r = await sb.from("applications").update({ reply: reply.value || null }).eq("id", a.id);
             msg.textContent = r.error ? "Erreur : " + r.error.message : "Message enregistré.";
           } }), msg));
+      var d = detailRow(7, box);
+      var video = h("button", { class: "tab sm", text: "Voir la vidéo", onclick: async function () {
+        var r = await sb.storage.from("videos").createSignedUrl(a.video_path, 3600);
+        if (r.error) { alert("Vidéo introuvable : " + r.error.message); return; }
+        window.open(r.data.signedUrl, "_blank", "noopener");
+      } });
+      var more = h("button", { class: "tab sm", text: "Détails", onclick: function () { d.hidden = !d.hidden; } });
+      var contact = h("td", {}, a.email || "", a.phone ? h("br") : null, a.phone || "", a.instagram ? h("br") : null, a.instagram || "");
+      var main = h("tr", {}, h("td", { text: fmt(a.created_at) }), h("td", {}, h("b", { text: a.artist })),
+        h("td", { text: (a.kind === "battle" ? "Battle B2B" : "Set") + " · " + a.ref }), contact, h("td", {}, status), h("td", {}, video), h("td", {}, more));
+      return [main, d];
     }
     load();
     var ch = sb.channel("apps").on("postgres_changes", { event: "INSERT", schema: "public", table: "applications" }, function (p) {
